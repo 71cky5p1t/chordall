@@ -249,9 +249,24 @@ body[data-chrome="hidden"] .site-header { transform: translateY(-100%); }
   .rocker { height: 36px; border-radius: 10px; }
   .rocker-side { width: 34px; font-size: 20px; }
   .rocker-val { min-width: 44px; padding: 0 5px; font-size: 13px; }
+}
+/* Phones and iPads drop the label outside the stepper and name it inside, so
+   the whole toolbar fits on one row. */
+@media (max-width: 1023px) {
   .rocker-tag { display: inline; margin-right: 3px; font-family: var(--font-sans); font-size: 10px; font-weight: 500; color: var(--text-faint); }
 }
 @media (prefers-reduced-motion: reduce) {
   .rocker-l, .rocker-r { transform: perspective(500px); }
   .site-header, .topbar { transition: none; }
 }
+
+/* Page view: the sheet flows into screen-high columns and turns a page at a
+   time (components/use-pager.ts). Keep a line, a chord over its word, a
+   section label with what follows, and each panel, in one piece. */
+.pager { overflow: hidden; }
+.pager .line,
+.pager .tab-line,
+.pager > *:not(:has(.sheet)),
+.pager section > div:first-child { break-inside: avoid; }
+.pager section > div:first-child { break-after: avoid; }
+.pager .sheet section { margin-bottom: 1.2rem; }

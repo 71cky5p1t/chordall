@@ -8,7 +8,10 @@ import {
   type ReactNode,
 } from "react";
 
+import { songKey } from "@/lib/providers/group";
+
 export type Instrument = "piano" | "guitar";
+export type SheetLayout = "scroll" | "pages";
 
 export interface Settings {
   instrument: Instrument; // piano keys vs guitar fingering ("Jye mode")
@@ -20,6 +23,9 @@ export interface Settings {
   pianoVoicings: boolean; // show chord diagrams when tapped
   scrollSpeed: number; // auto-scroll px/sec, kept between songs
   showScale: boolean; // scale keyboard open above the chords (piano)
+  layout: SheetLayout; // one long scroll, or side-by-side pages you turn (iPad)
+  /** The transpose you last chose for a song, by song (versions share it). */
+  songTranspose: Record<string, number>;
 }
 
 export const DEFAULT_FONT_SCALE = 1.15;
@@ -43,7 +49,27 @@ const DEFAULTS: Settings = {
   pianoVoicings: true,
   scrollSpeed: 28,
   showScale: false,
+  layout: "scroll",
+  songTranspose: {},
 };
+
+/** The transpose a song opens with: the one you set for it, else the default. */
+export function transposeFor(s: Settings, song: { title: string; artist: string }): number {
+  return s.songTranspose[songKey(song.title, song.artist)] ?? s.defaultTranspose;
+}
+
+/** Remember a song's transpose; going back to the default forgets it. */
+export function withSongTranspose(
+  s: Settings,
+  song: { title: string; artist: string },
+  semitones: number,
+): Partial<Settings> {
+  const key = songKey(song.title, song.artist);
+  const next = { ...s.songTranspose };
+  if (semitones === s.defaultTranspose) delete next[key];
+  else next[key] = semitones;
+  return { songTranspose: next };
+}
 
 const KEY = "chordall.settings.v1";
 

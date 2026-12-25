@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useFavourites } from "@/components/FavouritesProvider";
 import { useSetlist } from "@/components/SetlistProvider";
-import { useSettings } from "@/components/SettingsProvider";
+import { useSettings, transposeFor } from "@/components/SettingsProvider";
 import { UndoBar } from "@/components/UndoBar";
 import { playedKeyLabel } from "@/lib/music/capo";
 import type { FavouriteItem } from "@/components/FavouritesProvider";
@@ -27,7 +27,7 @@ export default function FavouritesPage() {
   const { add, has } = useSetlist();
   const { settings } = useSettings();
   const keyLabel = (f: FavouriteItem) =>
-    playedKeyLabel(f, settings.defaultTranspose, settings.instrument);
+    playedKeyLabel(f, transposeFor(settings, f), settings.instrument);
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">

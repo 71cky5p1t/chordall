@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useSetlist } from "@/components/SetlistProvider";
-import { useSettings } from "@/components/SettingsProvider";
+import { useSettings, transposeFor } from "@/components/SettingsProvider";
 import { transitionBetweenSongs } from "@/lib/music/transition";
 import { playedChords, playedKeyLabel } from "@/lib/music/capo";
 import type { SavedSetlist, SetlistItem } from "@/lib/setlist-types";
@@ -27,7 +27,7 @@ export default function SetlistPage() {
   const [naming, setNaming] = useState(false);
   const [setName, setSetName] = useState("");
   const { settings } = useSettings();
-  const dt = settings.defaultTranspose;
+  const dt = (song: { title: string; artist: string }) => transposeFor(settings, song);
   const [mood, setMood] = useState("");
   const [generating, setGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -170,11 +170,11 @@ export default function SetlistPage() {
           const next = items[i + 1];
           const transition = next
             ? transitionBetweenSongs(
-                playedChords(it, dt, settings.instrument),
-                playedChords(next, dt, settings.instrument),
+                playedChords(it, dt(it), settings.instrument),
+                playedChords(next, dt(next), settings.instrument),
               )
             : null;
-          const keyLabel = playedKeyLabel(it, dt, settings.instrument);
+          const keyLabel = playedKeyLabel(it, dt(it), settings.instrument);
           return (
             <li key={it.uid}>
               <div className="flex items-center gap-3 rounded-xl border border-border bg-bg-elev px-4 py-3">

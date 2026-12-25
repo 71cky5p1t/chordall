@@ -35,6 +35,25 @@ export default function SettingsPage() {
         </Row>
 
         <Row
+          title="Song layout"
+          desc="Scroll = one long sheet with auto-scroll. Pages = screen-high pages you turn with a swipe, the arrows or a page-turner pedal (two side by side on an iPad held sideways)."
+        >
+          <div className="flex overflow-hidden rounded-lg border border-border">
+            {(["scroll", "pages"] as const).map((l) => (
+              <button
+                key={l}
+                onClick={() => update({ layout: l })}
+                className={`px-3 py-1.5 text-sm font-medium capitalize transition ${
+                  settings.layout === l ? "bg-accent text-bg" : "text-text-dim hover:bg-bg-elev"
+                }`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </Row>
+
+        <Row
           title="Text size"
           desc="Overall size of the chord sheet. Bump it up if you play without glasses."
         >
@@ -64,7 +83,7 @@ export default function SettingsPage() {
 
         <Row
           title="Default transpose"
-          desc="Automatically shift every song by this many semitones when it loads (e.g. −3 to sing lower)."
+          desc="Automatically shift every song by this many semitones when it loads (e.g. −3 to sing lower). A song you've put in its own key keeps it."
         >
           <div className="flex items-center gap-1">
             <button
@@ -86,6 +105,20 @@ export default function SettingsPage() {
             </button>
           </div>
         </Row>
+
+        {Object.keys(settings.songTranspose).length > 0 && (
+          <Row
+            title="Songs in their own key"
+            desc={`${Object.keys(settings.songTranspose).length} song${Object.keys(settings.songTranspose).length === 1 ? "" : "s"} open in the key you last chose for them.`}
+          >
+            <button
+              onClick={() => update({ songTranspose: {} })}
+              className="rounded-lg border border-border px-3 py-1.5 text-sm text-text-dim hover:text-text"
+            >
+              Forget all
+            </button>
+          </Row>
+        )}
 
         <Row
           title="Auto-advance setlist"

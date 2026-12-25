@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ParsedSong, Segment } from "@/lib/chordpro/parse";
-import { transposeChord } from "@/lib/music/chords";
+import { pianoVoicing, transposeChord } from "@/lib/music/chords";
+import { playChord } from "@/lib/audio";
 import { ChordDiagram } from "./ChordDiagram";
 
 interface Props {
@@ -40,42 +41,72 @@ function lineToCells(segments: Segment[]): Cell[] {
 const EDGE = 8; // px kept clear of the screen edge
 const DOCK = 76; // the floating scroll controls
 
-/** A chord's diagram, nudged so it never runs off the screen. */
+/**
+ * A chord's diagram, pinned under (or over) its chord and kept on screen. Fixed
+ * to the viewport rather than the line, so the page-turn view's clipped columns
+ * can't cut it off; it follows the chord if the sheet moves underneath it.
+ */
 function ChordPopover({ chord, preferFlat }: { chord: string; preferFlat: boolean }) {
   const ref = useRef<HTMLSpanElement | null>(null);
+  const voicing = pianoVoicing(chord, preferFlat);
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    const anchor = el?.parentElement;
+    if (!el || !anchor) return;
     const place = () => {
-      el.style.transform = "";
-      el.style.top = "100%";
-      el.style.bottom = "";
+      const a = anchor.getBoundingClientRect();
       const box = el.getBoundingClientRect();
-      const over = box.right - (document.documentElement.clientWidth - EDGE);
-      const dx = over > 0 ? -over : 0;
-      el.style.transform = `translateX(${dx}px)`;
-      if (box.bottom > window.innerHeight - DOCK) {
-        el.style.top = "auto";
-        el.style.bottom = "100%";
-      }
+      const vw = document.documentElement.clientWidth;
+      const left = Math.max(EDGE, Math.min(a.left, vw - box.width - EDGE));
+      let top = a.bottom + 4;
+      if (top + box.height > window.innerHeight - DOCK) top = Math.max(EDGE, a.top - box.height - 4);
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
     };
     place();
     // Guitar shapes load lazily, so the box can change size after it opens.
     const ro = new ResizeObserver(place);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener("scroll", place, { passive: true, capture: true });
+    window.addEventListener("resize", place);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+    };
   }, [chord]);
+
+  const hear = () => voicing && playChord(voicing.midi);
 
   return (
     <span
       ref={ref}
       data-chord-popover
-      style={{ position: "absolute", top: "100%", left: 0, zIndex: 50 }}
-      className="mt-1 rounded-lg border border-border-strong bg-bg-elev-2 p-2 shadow-xl"
+      style={{ position: "fixed", top: 0, left: 0, zIndex: 50 }}
+      className="rounded-lg border border-border-strong bg-bg-elev-2 p-2 shadow-xl"
     >
-      <span className="mb-1 block font-sans text-xs font-semibold text-accent">{chord}</span>
-      <ChordDiagram chord={chord} preferFlat={preferFlat} />
+      <span className="mb-1 flex items-center gap-2 font-sans text-xs font-semibold text-accent">
+        {chord}
+        {voicing && (
+          <button
+            type="button"
+            onClick={hear}
+            aria-label={`Hear ${chord}`}
+            title="Hear it"
+            className="ml-auto flex h-7 w-7 items-center justify-center rounded-full bg-bg-elev text-text-dim hover:text-text"
+          >
+            <svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 5 6 9H3v6h3l5 4V5z" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+            </svg>
+          </button>
+        )}
+      </span>
+      <span className="block cursor-pointer" onClick={hear}>
+        <ChordDiagram chord={chord} preferFlat={preferFlat} />
+      </span>
     </span>
   );
 }

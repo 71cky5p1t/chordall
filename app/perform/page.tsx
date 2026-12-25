@@ -18,11 +18,16 @@ import { useAutoHide } from "@/components/use-auto-hide";
 import { useHoldPosition } from "@/components/use-hold-position";
 import { ScrollDock } from "@/components/ScrollDock";
 import { Rocker } from "@/components/Rocker";
+import { PageDock, LayoutToggle } from "@/components/PageDock";
+import { usePager } from "@/components/use-pager";
+import { useKeyControls } from "@/components/use-key-controls";
 import { animateScrollBy } from "@/lib/scroll";
 import { useSetlist } from "@/components/SetlistProvider";
 import { useHistory } from "@/components/HistoryProvider";
 import {
   useSettings,
+  transposeFor,
+  withSongTranspose,
   clamp,
   BASE_FONT_PX,
   FONT_SCALE_MAX,
@@ -133,8 +138,10 @@ export default function PerformPage() {
   useEffect(() => {
     if (data && appliedFor.current !== idx) {
       appliedFor.current = idx;
-      setSemitones(settings.defaultTranspose);
+      setSemitones(current ? transposeFor(settings, current) : settings.defaultTranspose);
     }
+    // Only when a song arrives: changing its key below shouldn't re-apply it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, idx, settings.defaultTranspose]);
 
   // The sheet's real offset from the chart: on piano, capo shapes become the
@@ -162,7 +169,7 @@ export default function PerformPage() {
   const next = items[idx + 1] ?? null;
   const endTransition =
     next && effectiveChords.length && next.chords.length
-      ? transitionBetweenSongs(effectiveChords, playedChords(next, settings.defaultTranspose, settings.instrument))
+      ? transitionBetweenSongs(effectiveChords, playedChords(next, transposeFor(settings, next), settings.instrument))
       : null;
 
   const fontSize = Math.round(BASE_FONT_PX * settings.fontScale);
@@ -170,7 +177,12 @@ export default function PerformPage() {
     update((s) => ({
       fontScale: clamp(s.fontScale + px / BASE_FONT_PX, FONT_SCALE_MIN, FONT_SCALE_MAX),
     }));
-  const stepTranspose = (d: number) => setSemitones((s) => clamp(s + d, -11, 11));
+  // The key you set for a song here is the key it opens in next time too.
+  const stepTranspose = (d: number) => {
+    const n = clamp(semitones + d, -11, 11);
+    setSemitones(n);
+    if (current) update((s) => withSongTranspose(s, current, n));
+  };
 
   const go = (to: number, keepPlaying = false) => {
     if (to < 0 || to >= items.length) return;
@@ -178,6 +190,35 @@ export default function PerformPage() {
     if (to === idx) window.scrollTo(0, 0); // same song: nothing else would move
     setIdx(to);
   };
+  // Page view: turn pages; past the last page, on to the next song.
+  const paged = settings.layout === "pages";
+  const pager = usePager(paged && songLoaded, `${fontSize}|${jazz.level}|${showKeys}|${settings.instrument}|${playing}`, idx);
+  const toggleLayout = () => {
+    setPlaying(false);
+    update({ layout: paged ? "scroll" : "pages" });
+  };
+  const nextPage = () => {
+    if (!pager.next()) go(idx + 1);
+  };
+  const atTop = () => window.scrollY < 4;
+  const atBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+  const page = (dir: 1 | -1) => void animateScrollBy(dir * Math.round(window.innerHeight * 0.75));
+
+  // Page-turner pedal / keyboard: forward at the end of a song moves to the
+  // next one, back at the start to the one before.
+  useKeyControls(
+    paged
+      ? { next: nextPage, prev: () => pager.prev() || go(idx - 1) }
+      : {
+          next: () => (atBottom() ? go(idx + 1) : page(1)),
+          prev: () => (atTop() ? go(idx - 1) : page(-1)),
+          toggle: () => setPlaying((p) => !p),
+          faster: () => setSpeed(clamp(speed + 6, SPEED_MIN, SPEED_MAX)),
+          slower: () => setSpeed(clamp(speed - 6, SPEED_MIN, SPEED_MAX)),
+        },
+    items.length > 0,
+  );
+
   const rewindHalf = () => {
     const wasPlaying = playing;
     setPlaying(false);
@@ -202,7 +243,7 @@ export default function PerformPage() {
     <div className="min-h-screen">
       {/* Performance top bar */}
       <div className={`topbar safe-top sticky top-0 z-20 border-b border-border bg-bg/95 backdrop-blur ${bar.hidden ? "topbar-hidden" : ""}`}>
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm">
+        <div className={`mx-auto flex ${paged ? "max-w-6xl" : "max-w-4xl"} flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm`}>
           <Link href="/setlist" className="rounded-lg bg-bg-elev-2 px-3 py-1.5 font-medium hover:bg-bg-elev" aria-label="Exit performance">
             ✕ Exit
           </Link>
@@ -238,7 +279,7 @@ export default function PerformPage() {
             <span className="ml-auto hidden text-xs text-text-faint sm:inline">{awake ? "☀ screen awake" : ""}</span>
           </div>
         )}
-        <div className={`mx-auto flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-2 text-sm ${playing ? "hidden" : ""}`}>
+        <div className={`mx-auto flex ${paged ? "max-w-6xl" : "max-w-4xl"} flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-2 text-sm ${playing ? "hidden" : ""}`}>
           <div className="flex items-center gap-1.5">
             <button onClick={() => go(idx - 1)} disabled={idx === 0} aria-label="Previous song" className="h-9 rounded-lg bg-bg-elev-2 px-2.5 hover:bg-bg-elev disabled:opacity-30">◀<span className="hidden sm:inline"> Prev</span></button>
             <button onClick={() => go(idx + 1)} disabled={idx >= items.length - 1} aria-label="Next song" className="h-9 rounded-lg bg-bg-elev-2 px-2.5 hover:bg-bg-elev disabled:opacity-30"><span className="hidden sm:inline">Next </span>▶</button>
@@ -266,11 +307,12 @@ export default function PerformPage() {
               {jazz.label}
             </button>
           )}
+          <LayoutToggle pages={paged} onToggle={toggleLayout} />
         </div>
 
         {showKeys && keyInfo && settings.instrument === "piano" && (
           <div className="border-t border-border bg-bg-elev/60 px-4 py-2">
-            <div className="mx-auto flex max-w-4xl items-center gap-3">
+            <div className={`mx-auto flex ${paged ? "max-w-6xl" : "max-w-4xl"} items-center gap-3`}>
               <span className="shrink-0 text-xs text-text-faint">
                 {keyInfo.label} scale · tap to hear
               </span>
@@ -290,7 +332,12 @@ export default function PerformPage() {
       )}
 
       {/* Extra bottom padding so the floating dock never covers the last lines. */}
-      <main ref={content} className="mx-auto max-w-4xl px-4 pt-6 pb-32">
+      <main ref={content} className={`mx-auto px-4 pt-6 ${paged ? "max-w-6xl pb-0" : "max-w-4xl pb-32"}`}>
+        <div
+          ref={paged && songLoaded ? pager.ref : undefined}
+          style={paged && songLoaded ? pager.style : undefined}
+          className={paged && songLoaded ? "pager" : undefined}
+        >
         {error && (
           <div className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-danger">
             Couldn’t load this song.
@@ -338,9 +385,19 @@ export default function PerformPage() {
             )}
           </>
         )}
+        </div>
       </main>
 
-      {data && (
+      {data && paged && (
+        <PageDock
+          page={pager.page}
+          pages={pager.pages}
+          onPrev={() => pager.prev() || go(idx - 1)}
+          onNext={nextPage}
+          nextLabel={hasNext ? "Next song" : undefined}
+        />
+      )}
+      {data && !paged && (
         <ScrollDock
           playing={playing}
           speed={speed}

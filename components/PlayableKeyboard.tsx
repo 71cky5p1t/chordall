@@ -2,41 +2,10 @@
 
 import { useRef, useState } from "react";
 import { scalePitchClasses, noteName, type Mode } from "@/lib/music/key";
+import { playMidi } from "@/lib/audio";
 
 const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
 const isBlack = (pc: number) => !WHITE_PCS.includes(((pc % 12) + 12) % 12);
-
-// One shared AudioContext, created on first user tap (browsers require a gesture).
-let audioCtx: AudioContext | null = null;
-function getCtx(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  try {
-    if (!audioCtx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      audioCtx = new AC();
-    }
-    if (audioCtx.state === "suspended") void audioCtx.resume();
-    return audioCtx;
-  } catch {
-    return null;
-  }
-}
-
-function playMidi(midi: number) {
-  const ctx = getCtx();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.28, now + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
-  osc.connect(gain).connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.95);
-}
 
 /**
  * Interactive 2-octave keyboard for a key's scale. Scale notes are highlighted;

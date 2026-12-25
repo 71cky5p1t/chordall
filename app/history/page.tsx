@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useHistory, ago, type History, type PlayedSong } from "@/components/HistoryProvider";
 import { useSetlist } from "@/components/SetlistProvider";
-import { useSettings } from "@/components/SettingsProvider";
+import { useSettings, transposeFor } from "@/components/SettingsProvider";
 import { UndoBar } from "@/components/UndoBar";
 import { playedKeyLabel } from "@/lib/music/capo";
 import { asSetlistSong, chains, sessions } from "@/lib/history-insights";
@@ -129,7 +129,7 @@ export default function HistoryPage() {
                   songs={h.songs}
                   sort={sort}
                   setSort={setSort}
-                  keyOf={(s) => playedKeyLabel(s, settings.defaultTranspose, settings.instrument)}
+                  keyOf={(s) => playedKeyLabel(s, transposeFor(settings, s), settings.instrument)}
                   inSetlist={(s) => has(s.provider, s.songId)}
                   onAdd={(s) => add(asSetlistSong(s))}
                   onRemove={(s) => {

@@ -20,10 +20,15 @@ import { useAutoHide } from "@/components/use-auto-hide";
 import { useHoldPosition } from "@/components/use-hold-position";
 import { ScrollDock } from "@/components/ScrollDock";
 import { Rocker } from "@/components/Rocker";
+import { PageDock, LayoutToggle } from "@/components/PageDock";
+import { usePager } from "@/components/use-pager";
+import { useKeyControls } from "@/components/use-key-controls";
 import { animateScrollBy } from "@/lib/scroll";
 import { useSetlist } from "@/components/SetlistProvider";
 import {
   useSettings,
+  transposeFor,
+  withSongTranspose,
   clamp,
   BASE_FONT_PX,
   DEFAULT_FONT_SCALE,
@@ -148,8 +153,10 @@ export function Player() {
   useEffect(() => {
     if (data && appliedTransposeFor.current !== id) {
       appliedTransposeFor.current = id;
-      setSemitones(settings.defaultTranspose);
+      setSemitones(transposeFor(settings, data.meta));
     }
+    // Only when a song arrives: changing its key below shouldn't re-apply it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, id, settings.defaultTranspose]);
 
   useEffect(() => {
@@ -184,7 +191,12 @@ export function Player() {
     update((s) => ({
       fontScale: clamp(s.fontScale + px / BASE_FONT_PX, FONT_SCALE_MIN, FONT_SCALE_MAX),
     }));
-  const stepTranspose = (d: number) => setSemitones((s) => clamp(s + d, -11, 11));
+  // Each song remembers the key you last put it in (versions share it).
+  const setTranspose = (n: number) => {
+    setSemitones(n);
+    if (title) update((s) => withSongTranspose(s, { title, artist }, n));
+  };
+  const stepTranspose = (d: number) => setTranspose(clamp(semitones + d, -11, 11));
 
   const effectiveChords = useMemo(
     () => (data ? data.parsed.chords.map((c) => transposeChord(c, shown, preferFlat)) : []),
@@ -233,8 +245,8 @@ export function Player() {
 
   // The next song opens with the default transpose applied, so aim the bridge at
   // the key it will actually be played in — not its stored/original key.
-  const playChords = (song: { chords: string[]; capo?: number }) =>
-    playedChords(song, settings.defaultTranspose, settings.instrument);
+  const playChords = (song: { chords: string[]; capo?: number; title: string; artist: string }) =>
+    playedChords(song, transposeFor(settings, song), settings.instrument);
   const endTransition =
     nextInSetlist && effectiveChords.length
       ? transitionBetweenSongs(effectiveChords, playChords(nextInSetlist))
@@ -321,6 +333,35 @@ export function Player() {
     }
   };
 
+  // Page view (iPad on a stand): screen-high pages you turn, no scrolling.
+  const paged = settings.layout === "pages";
+  const pager = usePager(
+    paged && !!data,
+    `${fontSize}|${jazz.level}|${suggestions?.length ?? -1}|${suggestBusy}|${settings.showScale}|${settings.instrument}|${versions.length}`,
+    id,
+  );
+  const toggleLayout = () => {
+    setPlaying(false);
+    update({ layout: paged ? "scroll" : "pages" });
+  };
+  const nextPage = () => {
+    if (!pager.next() && nextInSetlist) gotoSong(nextInSetlist);
+  };
+
+  // Page-turner pedal / keyboard.
+  useKeyControls(
+    paged
+      ? { next: nextPage, prev: pager.prev }
+      : {
+          next: () => void animateScrollBy(Math.round(window.innerHeight * 0.75)),
+          prev: () => void animateScrollBy(-Math.round(window.innerHeight * 0.75)),
+          toggle: () => setPlaying((p) => !p),
+          faster: () => setSpeed(clamp(speed + 6, SPEED_MIN, SPEED_MAX)),
+          slower: () => setSpeed(clamp(speed - 6, SPEED_MIN, SPEED_MAX)),
+        },
+    !!data,
+  );
+
   const rewindHalf = () => {
     // Pause auto-scroll so it doesn't fight the animation, rewind smoothly, resume.
     const wasPlaying = playing;
@@ -351,7 +392,7 @@ export function Player() {
             <span className="ml-auto hidden text-xs text-text-faint sm:inline">{awake ? "☀ screen awake" : ""}</span>
           </div>
         )}
-        <div className={`mx-auto flex max-w-4xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-sm sm:gap-x-5 ${playing ? "hidden" : ""}`}>
+        <div className={`mx-auto flex ${paged ? "max-w-6xl" : "max-w-4xl"} flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-sm sm:gap-x-5 ${playing ? "hidden" : ""}`}>
           <Control label="Key">
             <span className="w-9 text-center font-mono font-semibold text-accent tabular-nums">
               {keyInfo?.label ?? "—"}
@@ -363,7 +404,7 @@ export function Player() {
             onDown={() => stepTranspose(-1)}
             onUp={() => stepTranspose(1)}
             value={semitones > 0 ? `+${semitones}` : String(semitones)}
-            onReset={semitones !== settings.defaultTranspose ? () => setSemitones(settings.defaultTranspose) : undefined}
+            onReset={semitones !== settings.defaultTranspose ? () => setTranspose(settings.defaultTranspose) : undefined}
           />
           <Rocker
             label="Text"
@@ -397,7 +438,34 @@ export function Player() {
             </button>
           )}
 
-          <div className="ml-auto flex items-center gap-1.5">
+          <LayoutToggle pages={paged} onToggle={toggleLayout} />
+
+        </div>
+      </div>
+      )}
+
+      {bar.hidden && (
+        <button onClick={bar.reveal} className="chrome-reveal" aria-label="Show controls">
+          ⌄
+        </button>
+      )}
+
+      {/* Extra bottom padding so the floating dock never covers the last lines. */}
+      <main ref={content} className={`mx-auto px-4 pt-6 ${paged ? "max-w-6xl pb-0" : "max-w-4xl pb-32"}`}>
+        {/* In page view everything (title included) flows into the pages. */}
+        <div
+          ref={paged && data ? pager.ref : undefined}
+          style={paged && data ? pager.style : undefined}
+          className={paged && data ? "pager" : undefined}
+        >
+        <div className="mb-5">
+          {/* Song actions sit with the song, so the toolbar is all playing controls. */}
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-2xl font-bold tracking-tight">{title || (error ? "Song unavailable" : "Loading…")}</h1>
+              {artist && <p className="text-text-dim">{artist}</p>}
+            </div>
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               onClick={onFav}
               aria-label={fav ? "Remove from favourites" : "Add to favourites"}
@@ -422,21 +490,7 @@ export function Player() {
               <span className="sm:hidden"> Setlist</span>
             </button>
           </div>
-        </div>
-      </div>
-      )}
-
-      {bar.hidden && (
-        <button onClick={bar.reveal} className="chrome-reveal" aria-label="Show controls">
-          ⌄
-        </button>
-      )}
-
-      {/* Extra bottom padding so the floating dock never covers the last lines. */}
-      <main ref={content} className="mx-auto max-w-4xl px-4 pt-6 pb-32">
-        <div className="mb-5">
-          <h1 className="text-2xl font-bold tracking-tight">{title || (error ? "Song unavailable" : "Loading…")}</h1>
-          {artist && <p className="text-text-dim">{artist}</p>}
+          </div>
 
           {versions.length > 0 && meta && (
             <label className="mt-2 flex items-center gap-2 text-sm text-text-dim">
@@ -580,9 +634,19 @@ export function Player() {
             </div>
           </>
         )}
+        </div>
       </main>
 
-      {data && (
+      {data && paged && (
+        <PageDock
+          page={pager.page}
+          pages={pager.pages}
+          onPrev={pager.prev}
+          onNext={nextPage}
+          nextLabel={nextInSetlist ? "Next song" : undefined}
+        />
+      )}
+      {data && !paged && (
         <ScrollDock
           playing={playing}
           speed={speed}

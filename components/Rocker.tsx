@@ -35,7 +35,7 @@ export function Rocker({
 
   return (
     <div className="flex items-center gap-1.5">
-      {label && <span className="hidden text-text-faint sm:inline">{label}</span>}
+      {label && <span className="hidden text-text-faint lg:inline">{label}</span>}
       <div
         className={`rocker ${tilt === "l" ? "rocker-l" : tilt === "r" ? "rocker-r" : ""}`}
         role="group"
